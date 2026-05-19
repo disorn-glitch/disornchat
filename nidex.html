@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบแชทกลุ่มเรียลไทม์ - ส่งรูปภาพและข้อความเสียง</title>
+    <!-- นำเข้า Tailwind CSS v4 -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- นำเข้า Font Awesome สำหรับไอคอน -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .bubble-me {
+            background: linear-gradient(135deg, #0084FF 0%, #00C6FF 100%);
+            color: white;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans h-screen flex justify-center items-center">
+
+    <!-- หน้าต่างใส่ชื่อก่อนเข้าแชทกลุ่ม -->
+    <div id="login-overlay" class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center">
+            <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 text-blue-600 text-2xl">
+                <i class="fa-solid fa-users"></i>
+            </div>
+            <h2 class="text-xl font-bold text-gray-800 mb-2">เข้าร่วมแชทกลุ่ม</h2>
+            <p class="text-sm text-gray-500 mb-4">กรุณากรอกชื่อของคุณเพื่อเริ่มสนทนากับเพื่อนในห้องนี้</p>
+            <input type="text" id="username-input" placeholder="พิมพ์ชื่อของคุณที่นี่..." class="w-full px-4 py-2.5 border border-gray-300 rounded-xl mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center font-medium">
+            <button onclick="joinChat()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl transition shadow-md shadow-blue-200">เข้าสู่ห้องแชท</button>
+        </div>
+    </div>
+
+    <!-- หน้าต่างป๊อปอัปสำหรับเปิดกล้องถ่ายรูป -->
+    <div id="camera-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex-col justify-center items-center p-4">
+        <div class="bg-white rounded-2xl overflow-hidden max-w-md w-full shadow-2xl flex flex-col">
+            <div class="p-4 bg-gray-900 text-white flex justify-between items-center">
+                <span class="font-medium"><i class="fa-solid fa-camera mr-2"></i>กล้องถ่ายรูปสด</span>
+                <button onclick="closeCamera()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div class="relative bg-black flex justify-center items-center aspect-video">
+                <video id="webcam" autoplay playsinline class="w-full h-full object-cover"></video>
+                <canvas id="canvas" class="hidden"></canvas>
+            </div>
+            <div class="p-4 bg-gray-50 flex justify-center space-x-3">
+                <button onclick="closeCamera()" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 text-gray-700 font-medium rounded-xl transition">ยกเลิก</button>
+                <button onclick="takeSnapshot()" class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl transition flex items-center"><i class="fa-solid fa-circle-dot mr-2 text-red-500 animate-pulse"></i>กดถ่ายรูป</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- กล่องหลักของแอปพลิเคชัน Messenger -->
+    <div class="w-full h-full max-w-5xl md:h-[90vh] bg-white md:rounded-2xl md:shadow-2xl flex overflow-hidden">
+        
+        <!-- ================= SIDEBAR (ข้อมูลกลุ่ม) ================= -->
+        <div class="w-80 h-full border-r border-gray-200 hidden md:flex flex-col bg-white">
+            <div class="p-4 border-b border-gray-100">
+                <h1 class="text-xl font-bold tracking-tight text-gray-900">การสนทนา</h1>
+            </div>
+            <!-- รายชื่อกลุ่มถาวร -->
+            <div class="p-2 flex-1 overflow-y-auto no-scrollbar">
+                <div class="flex items-center space-x-3 p-3 bg-blue-50 rounded-xl">
+                    <div class="relative flex -space-x-3">
+                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-teal-400 flex items-center justify-center text-white font-bold text-xs border-2 border-white shadow-sm">G</div>
+                        <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-500 to-pink-400 flex items-center justify-center text-white font-bold text-xs border-2 border-white shadow-sm">R</div>
+                    </div>
+                    <div class="flex-1 min-w-0 pl-2">
+                        <h2 class="text-sm font-bold text-gray-900 truncate">ห้องแชทกลุ่มเพื่อนๆ 👥</h2>
+                        <p class="text-xs text-blue-600 font-medium truncate" id="sidebar-subtext">รอข้อความใหม่จากทุกคน...</p>
+                    </div>
+                </div>
+            </div>
+            <!-- แสดงชื่อตัวเองด้านล่างสุด -->
+            <div class="p-4 border-t border-gray-100 flex items-center space-x-3 bg-gray-50">
+                <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm" id="my-avatar">?</div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs text-gray-400 font-semibold">คุณเข้าร่วมในชื่อ:</p>
+                    <p class="text-sm font-bold text-gray-800 truncate" id="my-name-display">ยังไม่ได้ตั้งชื่อ</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= CHAT AREA (หน้าต่างแชทกลุ่ม) ================= -->
+        <div class="flex-1 h-full flex-col bg-white flex">
+            <!-- ส่วนหัวของแชท -->
+            <div class="h-16 border-b border-gray-200 px-4 flex justify-between items-center bg-white sticky top-0 z-10">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-users text-sm"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold text-gray-900">ห้องแชทกลุ่มเพื่อนๆ 👥</h2>
+                        <p class="text-xs text-green-500 font-medium flex items-center"><span class="w-2 h-2 bg-green-500 rounded-full mr-1.5 animate-pulse"></span>ออนไลน์เรียลไทม์</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- กล่องแสดงข้อความจริง (Message History) -->
+            <div id="chat-box" class="flex-1 p-4 overflow-y-auto space-y-3 bg-white flex flex-col no-scrollbar">
+                <div class="text-center text-xs text-gray-400 my-4" id="loading-text">กำลังเชื่อมต่อสัญญาณห้องแชท...</div>
+            </div>
+
+            <!-- แถบป้อนข้อมูลมีเดียและพิมพ์ข้อความด้านล่าง -->
+            <div class="p-3 border-t border-gray-200 bg-white flex flex-col space-y-2">
+                <!-- แถบพรีวิวรูปภาพที่เลือก/ถ่ายก่อนกดส่ง -->
+                <div id="image-preview-container" class="hidden relative inline-block self-start bg-gray-100 p-1.5 rounded-xl border border-gray-200">
+                    <img id="image-preview" src="" class="max-h-24 rounded-lg object-cover">
+                    <button onclick="clearImagePreview()" class="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs rounded-full flex items-center justify-center shadow hover:bg-red-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+
+                <div class="flex items-center space-x-3">
+                    <!-- ปุ่มเปิดฟังก์ชันมีเดียภาษาไทย (กล้อง, อัปโหลดไฟล์, ไมค์) -->
+                    <div class="flex space-x-3 text-blue-500 text-xl pl-1">
+                        <!-- ปุ่มเปิดกล้องถ่ายรูป -->
+                        <button onclick="openCamera()" title="เปิดกล้องถ่ายรูปสด" class="hover:text-blue-600 transition cursor-pointer"><i class="fa-solid fa-camera"></i></button>
+                        
+                        <!-- ปุ่มดึงไฟล์จากเครื่อง -->
+                        <label title="เลือกรูปภาพจากในเครื่อง" class="hover:text-blue-600 transition cursor-pointer">
+                            <i class="fa-solid fa-image"></i>
+                            <input type="file" id="file-input" accept="image/*" class="hidden" onchange="previewFile(event)">
+                        </label>
+                        
+                        <!-- ปุ่มบันทึกเสียงจากไมโครโฟน -->
+                        <button id="mic-btn" onclick="toggleMicRecording()" title="อัดข้อความเสียง" class="hover:text-blue-600 transition text-red-500 cursor-pointer"><i id="mic-icon" class="fa-solid fa-microphone"></i></button>
+                    </div>
+                    
+                    <!-- ช่องพิมพ์ข้อความ -->
+                    <form id="chat-form" onsubmit="sendMessage(event)" class="flex-1 flex items-center bg-gray-100 rounded-full px-4 py-1.5">
+                        <input id="message-input" type="text" placeholder="พิมพ์ข้อความส่งให้ทุกคนในกลุ่ม..." class="w-full bg-transparent text-sm text-gray-800 focus:outline-none" disabled>
+                    </form>
+                    
+                    <!-- ปุ่มกดส่ง -->
+                    <button id="action-btn" onclick="sendMessage(event)" class="text-blue-500 hover:text-blue-600 text-xl pr-1 transition cursor-pointer">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </div>
+                <!-- สถานะแจ้งเตือนการอัดเสียง -->
+                <div id="record-status" class="hidden text-xs text-red-500 font-medium pl-2"><span class="inline-block w-2 h-2 bg-red-500 rounded-full mr-1 animate-ping"></span> กำลังบันทึกเสียง... กรุณากดปุ่มไมค์อีกครั้งเมื่อพูดเสร็จ</div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ================= ส่วนเชื่อมต่อคลาวด์ FIREBASE REAL-TIME ================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // คอนฟิกเชื่อมต่อ Firebase คลาวด์จริง
+        const firebaseConfig = {
+            apiKey: "AIzaSyAsB-ExampleKeyHere",
+            authDomain: "groupchat-demo.firebaseapp.com",
+            projectId: "chat-demo-project-e8372", 
+            storageBucket: "groupchat-demo.appspot.com",
+            messagingSenderId: "1234567890",
+            appId: "1:1234567890:web:abcdef123456"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const messagesCollection = collection(db, "group_messages");
+
+        let myUsername = "";
+        let selectedImageBase64 = ""; // เก็บค่าข้อมูลรูปภาพชั่วคราว
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecording = false;
+        let videoStream = null;
+
+        // เข้าสู่แชทกลุ่มหลังตั้งชื่อเสร็จ
+        window.joinChat = function() {
+            const nameInput = document.getElementById('username-input').value.trim();
+            if (!nameInput) {
+                alert("กรุณากรอกชื่อของคุณก่อนเข้าห้องแชทครับ!");
+                return;
+            }
+            myUsername = nameInput;
+            
+            document.getElementById('login-overlay').classList.add('hidden');
+            document.getElementById('message-input').removeAttribute('disabled');
+            document.getElementById('my-name-display').innerText = myUsername;
+            document.getElementById('my-avatar').innerText = myUsername.charAt(0).toUpperCase();
+
+            listenToMessages();
+        }
+
+        // --- ส่วนที่ 1: การจัดการระบบดึงไฟล์และกล้องถ่ายรูป ---
+        
+        // พรีวิวรูปภาพที่ดึงมาจากในเครื่อง
+        window.previewFile = function(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    selectedImageBase64 = e.target.result;
+                    document.getElementById('image-preview').src = selectedImageBase64;
+                    document.getElementById('image-preview-container').classList.remove('hidden');
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // เคลียร์พรีวิวรูปภาพ
+        window.clearImagePreview = function() {
+            selectedImageBase64 = "";
+            document.getElementById('image-preview').src = "";
+            document.getElementById('image-preview-container').classList.add('hidden');
+            document.getElementById('file-input').value = "";
+        }
+
+        // เปิดกล้องเว็บแคม/กล้องมือถือสด
+        window.openCamera = async function() {
+            document.getElementById('camera-modal').classList.remove('hidden');
+            document.getElementById('camera-modal').classList.add('flex');
+            try {
+                videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+                document.getElementById('webcam').srcObject = videoStream;
+            } catch (err) {
+                alert("ไม่สามารถเข้าถึงกล้องถ่ายรูปได้: " + err.message);
+                closeCamera();
+            }
+        }
+
+        // ปิดกล้องถ่ายรูป
+        window.closeCamera = function() {
+            if (videoStream) {
+                videoStream.getTracks().forEach(track => track.stop());
+            }
+            document.getElementById('camera-modal').classList.add('hidden');
+            document.getElementById('camera-modal').classList.remove('flex');
+        }
+
+        // กดบันทึกภาพถ่ายจากกล้อง (Snapshot)
+        window.takeSnapshot = function() {
+            const video = document.getElementById('webcam');
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            selectedImageBase64 = canvas.toDataURL('image/jpeg');
+            document.getElementById('image-preview').src = selectedImageBase64;
+            document.getElementById('image-preview-container').classList.remove('hidden');
+            
+            closeCamera();
+        }
+
+        // --- ส่วนที่ 2: การจัดการบันทึกเสียงด้วยไมโครโฟน ---
+        window.toggleMicRecording = async function() {
+            const micIcon = document.getElementById('mic-icon');
+            const statusText = document.getElementById('record-status');
+
+            if (!isRecording) {
+                // เริ่มอัดเสียง
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = (event) => {
+                        audioChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = async () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/mp3' });
+                        const reader = new FileReader();
+                        reader.onloadend = async function() {
+                            const base64Audio = reader.result;
+                            // ส่งไฟล์เสียงขึ้น Firestore ทันทีเมื่อกดหยุดอัด
+                            await addDoc(messagesCollection, {
+                                sender: myUsername,
+                                message: "",
+                                image: "",
+                                audio: base64Audio,
+                                timestamp: new Date().getTime()
+                            });
+                        }
+                        reader.readAsDataURL(audioBlob);
+                        // ปิดไฟสถานะไมค์ของเบราว์เซอร์
+                        stream.getTracks().forEach(track => track.stop());
+                    };
+
+                    mediaRecorder.start();
+                    isRecording = true;
+                    micIcon.className = "fa-solid fa-stop-circle text-red-600 animate-pulse text-2xl";
+                    statusText.classList.remove('hidden');
+                } catch (err) {
+                    alert("ไม่สามารถเข้าถึงไมโครโฟนได้: " + err.message);
+                }
+            } else {
+                // หยุดอัดเสียงและส่ง
+                mediaRecorder.stop();
+                isRecording = false;
+                micIcon.className = "fa-solid fa-microphone text-red-500";
+                statusText.classList.add('hidden');
+            }
+        }
+
+        // --- ส่วนที่ 3: ส่งข้อมูลแชทกลุ่ม ---
+        window.sendMessage = async function(event) {
+            if (event) event.preventDefault();
+            const messageInput = document.getElementById('message-input');
+            const text = messageInput.value.trim();
+            
+            // เช็กว่ามีทั้งข้อความ หรือ รูปภาพอย่างใดอย่างหนึ่งไหม
+            if (!text && !selectedImageBase64) return;
+
+            try {
+                await addDoc(messagesCollection, {
+                    sender: myUsername,
+                    message: text,
+                    image: selectedImageBase64, // ส่งข้อมูลรูปภาพในรูปแบบ Base64 string
+                    audio: "",
+                    timestamp: new Date().getTime()
+                });
+                
+                messageInput.value = '';
+                clearImagePreview();
+            } catch (error) {
+                console.error("เกิดข้อผิดพลาดในการส่งข้อมูล: ", error);
+            }
+        }
+
+        // --- ส่วนที่ 4: ดักฟังและแสดงผลข้อความเรียลไทม์ ---
+        function listenToMessages() {
+            const q = query(messagesCollection, orderBy("timestamp", "asc"));
+            const chatBox = document.getElementById('chat-box');
+            const loadingText = document.getElementById('loading-text');
+
+            if(loadingText) loadingText.remove();
+
+            onSnapshot(q, (snapshot) => {
+                chatBox.innerHTML = "";
+
+                snapshot.forEach((doc) => {
+                    const data = doc.data();
+                    const isMe = data.sender === myUsername;
+                    const messageWrapper = document.createElement('div');
+                    
+                    // เลือกว่าจะเรนเดอร์ ข้อความ, รูปภาพ หรือไฟล์เสียง
+                    let contentHTML = "";
+                    if (data.message) {
+                        contentHTML += `<p class="break-words">${data.message}</p>`;
+                    }
+                    if (data.image) {
+                        contentHTML += `<img src="${data.image}" class="max-w-xs rounded-xl mt-1 shadow-sm object-cover max-h-60 border border-gray-200">`;
+                    }
+                    if (data.audio) {
+                        // ปรับแต่งสีพื้นหลังเครื่องเล่นเสียงของฝั่งผู้รับ/ผู้ส่งให้เหมาะสม
+                        const audioTheme = isMe ? "filter invert" : "";
+                        contentHTML += `<audio src="${data.audio}" controls class="mt-1 h-10 max-w-[240px] md:max-w-xs ${audioTheme}"></audio>`;
+                    }
+
+                    if (isMe) {
+                        messageWrapper.className = "flex items-end justify-end space-x-2 max-w-[85%] ml-auto";
+                        messageWrapper.innerHTML = `
+                            <div class="flex flex-col items-end">
+                                <span class="text-[10px] text-gray-400 mr-1 mb-0.5">คุณ</span>
+                                <div class="${data.message ? 'bubble-me px-4 py-2 rounded-2xl rounded-br-none text-sm shadow-sm' : ''}">
+                                    ${contentHTML}
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        const firstChar = data.sender ? data.sender.charAt(0).toUpperCase() : "?";
+                        messageWrapper.className = "flex items-end space-x-2 max-w-[85%]";
+                        messageWrapper.innerHTML = `
+                            <div class="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0 select-none shadow-sm">
+                                ${firstChar}
+                            </div>
+                            <div class="flex flex-col">
+                                <span class="text-[10px] text-gray-500 ml-1 mb-0.5 font-medium">${data.sender}</span>
+                                <div class="${data.message ? 'bg-gray-100 text-gray-800 px-4 py-2 rounded-2xl rounded-bl-none text-sm shadow-sm' : ''}">
+                                    ${contentHTML}
+                                </div>
+                            </div>
+                        `;
+                    }
+                    chatBox.appendChild(messageWrapper);
+                });
+
+                chatBox.scrollTop = chatBox.scrollHeight;
+
+                const lastDoc = snapshot.docs[snapshot.docs.length - 1];
+                if (lastDoc) {
+                    const lastData = lastDoc.data();
+                    let previewText = "ส่งข้อความใหม่...";
+                    if (lastData.message) previewText = lastData.message;
+                    else if (lastData.image) previewText = "📷 ได้ส่งรูปภาพ";
+                    else if (lastData.audio) previewText = "🎵 ได้ส่งข้อความเสียง";
+                    
+                    document.getElementById('sidebar-subtext').innerText = `${lastData.sender}: ${previewText}`;
+                }
+            });
+        }
+    </script>
+</body>
+</html>
